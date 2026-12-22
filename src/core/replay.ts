@@ -4,6 +4,7 @@
  * to react to. Memory is a single static capture.
  */
 import { join } from "node:path";
+import { parseBattery } from "../collectors/battery.ts";
 import { memoryReading, parsePressureLevel, parseSwapUsage, parseSysctl, parseVmStat } from "../collectors/memory.ts";
 import { parseCapture } from "../collectors/powermetrics.ts";
 import type { SnapshotSource } from "./live.ts";
@@ -42,6 +43,7 @@ export async function loadFixtureReplay(dir: string): Promise<ReplaySource> {
     parseSwapUsage(runtime["vm.swapusage"] ?? ""),
     parsePressureLevel(Number(runtime["kern.memorystatus_vm_pressure_level"] ?? 1)),
   );
+  const battery = parseBattery(await read("unprivileged/pmset-batt.txt"));
   const loadAvg = (runtime["vm.loadavg"] ?? "").match(/[\d.]+/g)?.slice(0, 3).map(Number) as
     | [number, number, number]
     | undefined;
@@ -63,6 +65,7 @@ export async function loadFixtureReplay(dir: string): Promise<ReplaySource> {
         memory,
         net: r.net,
         disk: r.disk,
+        battery,
         procs: r.procs,
         uptimeS: Math.max(0, first.t / 1000 - r.bootTimeS) + tS,
       };

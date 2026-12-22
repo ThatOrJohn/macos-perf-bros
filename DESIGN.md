@@ -43,6 +43,7 @@ sudo powermetrics ──► collectors/powermetrics-process.ts (plist stream) �
 Mach host_processor_info (FFI) ──► collectors/hostcpu.ts (degraded CPU) ──┤
 vm_stat / sysctl ──► collectors/system.ts readMemory (1 Hz) ──────────────┼─► core/bus.ts SnapshotBus ─► core/live.ts (SnapshotSource)
 ps ──► collectors/system.ts readPs (every 2 s, RSS join) ─────────────────┤                                   │
+pmset ──► collectors/system.ts readBattery (every 10 s) ──────────────────┤                                   │
 sysctl hw.* / kern.boottime ──► topology, boot time (once) ───────────────┘                                   ▼
                                                      fixtures / .ndjson ──► core/replay.ts, core/recorder.ts ─► world/game.ts
                                                                                                                 │
@@ -87,7 +88,7 @@ Optional later: document a sudoers entry scoped to `/usr/bin/powermetrics` with 
 | Per-process CPU, wakeups, energy | `powermetrics` `tasks` | yes | Feeds Process Plains |
 | Network throughput (system) | `powermetrics` `network` | yes | |
 | Disk throughput (system) | `powermetrics` `disk` | yes | |
-| Battery | `powermetrics` `battery` or `pmset -g batt` / `ioreg` | mixed | |
+| Battery | `pmset -g batt` | no | Every 10 s. Not `powermetrics`, which reports 0% on Macs without a battery |
 | Memory used / wired / compressed | `vm_stat`, `sysctl hw.memsize` | no | |
 | Swap | `sysctl vm.swapusage` | no | |
 | Memory pressure | `sysctl kern.memorystatus_vm_pressure_level` or `memory_pressure` | no | |
@@ -149,10 +150,10 @@ Fields marked optional are missing in degraded mode or when the source doesn't r
 ### 7.1 HUD (always visible, top row)
 
 ```
-♥♥♥♡ 82%  │  ⏱ 3d04h  │  CPU 34%  MEM 71%  │  ↓12.0M ↑1.1M  │  ⚡ 9.4W  │  🌡 NOMINAL
+♥ 82%  │  ⏱ 3d04h  │  CPU 34%  MEM 71%  │  ↓12.0M ↑1.1M  │  ⚡ 9.4W  │  🌡 NOMINAL
 ```
 
-Battery is shown as hearts. Every value here is the literal number.
+Battery is shown as a heart with the charge %, plus `+` while charging. Unless charging, it turns yellow at 20% and red at 10%. Macs without a battery show `AC`. Every value here is the literal number.
 
 ### 7.2 Overworld
 
@@ -285,7 +286,7 @@ v1 is observe-only. The design reserves room for actions without touching the re
 ```
 src/
   collectors/   plist.ts, powermetrics.ts (parse), powermetrics-process.ts (spawn),
-                memory.ts (parse), system.ts (sysctl/vm_stat/ps), hostcpu.ts (FFI)
+                memory.ts and battery.ts (parse), system.ts (sysctl/vm_stat/ps/pmset), hostcpu.ts (FFI)
   core/         snapshot.ts (types), bus.ts, live.ts, replay.ts, recorder.ts, privilege.ts
   engine/       canvas.ts, palette.ts, paint.ts, font5x7.ts, tween.ts, png.ts,
                 present-opentui.ts, present-image.ts

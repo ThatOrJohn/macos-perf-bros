@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseBattery } from "../src/collectors/battery.ts";
 import { HostCpuSampler } from "../src/collectors/hostcpu.ts";
 import { memoryReading, parsePressureLevel, parseSwapUsage, parseSysctl, parseVmStat } from "../src/collectors/memory.ts";
 import { parseCapture } from "../src/collectors/powermetrics.ts";
@@ -38,6 +39,20 @@ describe("parsers (fixtures)", () => {
   test("topology from sysctl", async () => {
     const t = topologyFromSysctl(parseSysctl(await Bun.file(`${FIX}/unprivileged/sysctl-topology.txt`).text()));
     expect(t).toEqual({ chip: "Apple M1", model: "Macmini9,1", eCores: 4, pCores: 4, memoryB: 17179869184 });
+  });
+
+  test("pmset battery states", async () => {
+    const line = (s: string) => `Now drawing from 'AC Power'\n -InternalBattery-0 (id=1234567)\t${s} present: true\n`;
+    expect(parseBattery(line("82%; discharging; 5:12 remaining"))).toEqual({ pct: 82, charging: false });
+    expect(parseBattery(line("45%; charging; 1:10 remaining"))).toEqual({ pct: 45, charging: true });
+    expect(parseBattery(line("99%; finishing charge; 0:05 remaining"))).toEqual({ pct: 99, charging: true });
+    expect(parseBattery(line("100%; charged; 0:00 remaining"))).toEqual({ pct: 100, charging: false });
+    expect(parseBattery(line("80%; AC attached; not charging"))).toEqual({ pct: 80, charging: false });
+    // no battery, a removed battery, and a UPS on a desktop
+    expect(parseBattery(await Bun.file(`${FIX}/unprivileged/pmset-batt.txt`).text())).toBeUndefined();
+    expect(parseBattery(line("0%; discharging;").replace("true", "false"))).toBeUndefined();
+    expect(parseBattery("Now drawing from 'AC Power'\n -Back-UPS (id=1)\t100%; charging present: true\n")).toBeUndefined();
+    expect(() => parseBattery("")).toThrow();
   });
 
   test("boot time and ps", () => {
@@ -79,6 +94,15 @@ describe("SnapshotBus merge rules", () => {
     expect(s.gpu).toBeUndefined();
     expect(s.procs.map((p) => p.name)).toEqual(["b", "a"]);
   });
+});
+
+test("SnapshotBus passes battery through with and without powermetrics", () => {
+  const bus = new SnapshotBus(topo, 0);
+  expect(bus.snapshot(0).battery).toBeUndefined();
+  bus.battery = { pct: 50, charging: true };
+  expect(bus.snapshot(0).battery).toEqual({ pct: 50, charging: true });
+  bus.setPowermetrics(pm, 0);
+  expect(bus.snapshot(0).battery).toEqual({ pct: 50, charging: true });
 });
 
 describe("live (unprivileged, this machine)", () => {

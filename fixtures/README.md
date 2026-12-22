@@ -52,7 +52,7 @@ The output is a stream of XML plists separated by **NUL** (`\0`). Each one is a 
 
 ### Not covered yet
 
-- Thermal pressure other than Nominal, swap growing over time, GPU under load, and any machine with a battery. Use synthetic fixtures (phase 1) or a capture from another Mac.
+- Thermal pressure other than Nominal, swap growing over time, GPU under load, and any machine with a battery (the parser follows pmset's known output format). Use synthetic fixtures (phase 1) or a capture from another Mac.
 
 ## Synthetic replays
 
