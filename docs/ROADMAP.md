@@ -47,6 +47,7 @@ Good first tasks for an agent: R1, R2, R8. The zone tasks (R3–R6) are the main
 | `net-burst.ndjson` | rx 0 → 80 MB/s → 0, tx 5 MB/s; three procs with high `netRxBps` |
 | `disk-thrash.ndjson` | Read 1.5 GB/s, write 600 MB/s; two procs with high `diskReadBps` / `diskWriteBps` |
 | `gpu-busy.ndjson` | GPU 95% at max freq, gpu 12 W, ANE 2 W |
+| `max-chip.ndjson` | 16 cores in three clusters (E ×4, P0 ×6, P1 ×6), with P0 much busier than P1 |
 | `degraded.ndjson` | `privileged: false`; gpu/power/thermal/net/disk all undefined; cores with `freqMHz: 0` and clusters with `maxFreqMHz: 0` (as `src/collectors/hostcpu.ts` produces) |
 
 - `bun run stills -- --scenarios` (or a separate `stills:scenarios` script) renders each scenario × each scene into `docs/stills/scenarios/` in both renderers.

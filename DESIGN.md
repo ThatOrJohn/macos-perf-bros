@@ -173,8 +173,8 @@ A tile map of zones connected by paths. The player sprite walks between zones wi
 `b` toggles a live table in both renderers. On the overworld it summarizes all six zones and highlights the selected one. Inside a zone it shows readings from the same snapshot as the artwork, with separate pages for longer lists such as CPU cores and the measured seconds in Network Sky's history. Navigation keeps the chosen view.
 
 **CPU Fortress**
-- Two wings: the **E-cluster** and the **P-cluster**, drawn with different block tiles.
-- One pillar per core. Pillar height = active residency %.
+- One wing per CPU cluster, with different block tiles for efficiency and performance. A base chip has two (E, P); Pro and Max chips have more (E, P0, P1), each with its own header. Without sudo, clusters of a kind are not reported separately and share a wing.
+- One pillar per core. Pillar height = active residency %. When pillars are close together, their % labels stagger over several rows so they never overlap.
 - Each wing has a flag whose height = cluster frequency as a fraction of its max.
 - Short history: pillars leave a fading trail for the last ~10 samples.
 
