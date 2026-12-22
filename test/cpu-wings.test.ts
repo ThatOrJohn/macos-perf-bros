@@ -4,6 +4,7 @@ import type { CoreKind, CpuReading, Snapshot } from "../src/core/snapshot.ts";
 import type { Frame } from "../src/engine/canvas.ts";
 import * as font from "../src/engine/font5x7.ts";
 import { P } from "../src/engine/palette.ts";
+import { kindBusyPct } from "../src/world/common.ts";
 import { Game } from "../src/world/game.ts";
 import { wingGroups } from "../src/world/cpu-wings.ts";
 
@@ -141,4 +142,26 @@ test("wings: E first, cores numbered across clusters, placeholders only without 
   // cores without a matching cluster entry still get a wing
   const core = { id: 0, kind: "E" as const, cluster: "E-Cluster", freqMHz: 0, activePct: 50 };
   expect(wingGroups({ clusters: [], cores: [core] })).toMatchObject([{ label: "E", cores: [{ index: 0 }] }]);
+});
+
+test("overworld castle smoke follows every cluster of a kind, not just the first", () => {
+  const cpu = maxChip.cpu!;
+  const load = (p0: number, p1: number): Snapshot => ({
+    ...maxChip,
+    cpu: { ...cpu, clusters: cpu.clusters.map((c) => ({ ...c, activePct: c.name === "P0-Cluster" ? p0 : c.name === "P1-Cluster" ? p1 : 0 })) },
+  });
+  expect(kindBusyPct(load(0, 100), "P")).toBe(50);
+  expect(kindBusyPct(load(0, 100), "E")).toBe(0);
+  expect(kindBusyPct({ ...maxChip, cpu: undefined }, "P")).toBe(0);
+  // weighted by core count: 2 cores at 100% and 6 at 0%
+  const uneven = chip([["P0", 2], ["P1", 6]], 0);
+  uneven.cpu!.clusters[0]!.activePct = 100;
+  expect(kindBusyPct(uneven, "P")).toBe(25);
+
+  const lo = (s: Snapshot) => [...new Game().draw(s, 1, 0).canvas.px];
+  const hi = (s: Snapshot) => [...new Game().drawHi(s, 1, 0).px];
+  for (const px of [lo, hi]) {
+    expect(px(load(0, 100))).not.toEqual(px(load(0, 0)));
+    expect(px(load(0, 100))).toEqual(px(load(100, 0)));
+  }
 });
