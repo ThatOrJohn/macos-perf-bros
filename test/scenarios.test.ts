@@ -6,7 +6,7 @@ function expectNumbers<T>(reading: T, ...fields: (keyof T)[]): void {
   for (const field of fields) expect(Number.isFinite(reading[field])).toBe(true);
 }
 
-const names = ["idle", "cpu-fire", "swap-storm", "net-burst", "disk-thrash", "gpu-busy", "degraded"] as const;
+const names = ["idle", "cpu-fire", "swap-storm", "net-burst", "disk-thrash", "gpu-busy", "battery", "degraded"] as const;
 type Scenario = (typeof names)[number];
 const pathFor = (name: Scenario) => `fixtures/scenarios/${name}.ndjson`;
 
@@ -16,6 +16,7 @@ const ramps: Record<Exclude<Scenario, "idle">, (snap: Snapshot) => number> = {
   "net-burst": (snap) => snap.net!.rxBps,
   "disk-thrash": (snap) => snap.disk!.readBps,
   "gpu-busy": (snap) => snap.gpu!.activePct,
+  battery: (snap) => snap.battery!.pct,
   degraded: (snap) => snap.cpu!.cores[0]!.activePct,
 };
 

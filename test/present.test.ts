@@ -8,7 +8,7 @@ import { P } from "../src/engine/palette.ts";
 import { X } from "../src/hires/common.ts";
 import { HELP_KEYS, HELP_METAPHOR } from "../src/ui/help.ts";
 import { PixelView } from "../src/engine/present-opentui.ts";
-import { fmtRate } from "../src/world/common.ts";
+import { batteryColor, fmtRate } from "../src/world/common.ts";
 import { Game } from "../src/world/game.ts";
 import { ZONE_ORDER } from "../src/world/overworld.ts";
 
@@ -436,4 +436,25 @@ test("the Kitty presenter keeps publishing past the image pool's capacity", asyn
   expect(img.dropped ?? 0).toBe(0);
   img.dispose();
   renderer.destroy();
+});
+
+test("the HUD shows battery charge, charging and low states, and AC without a battery", () => {
+  const base = source.at(3);
+  const hud = (battery: Snapshot["battery"]) => {
+    const snap = { ...base, battery };
+    const lo = new Game().draw(snap, 3, 0).texts.filter((r) => r.row === 0).map((r) => r.text);
+    return { lo, hi: new Game().drawHi(snap, 3, 0).px.slice(0, 320 * 11) };
+  };
+  const none = hud(undefined);
+  const high = hud({ pct: 82, charging: false });
+  const charging = hud({ pct: 82, charging: true });
+  expect(none.lo).toContain("AC");
+  expect(high.lo).toContain("♥ 82%");
+  expect(charging.lo).toContain("♥ 82%+");
+  expect(high.hi).not.toEqual(none.hi);
+  expect(high.hi).not.toEqual(charging.hi);
+  expect(batteryColor({ pct: 21, charging: false })).toBe(P.hudFg);
+  expect(batteryColor({ pct: 20, charging: false })).toBe(P.warn);
+  expect(batteryColor({ pct: 10, charging: false })).toBe(P.crit);
+  expect(batteryColor({ pct: 10, charging: true })).toBe(P.ok);
 });

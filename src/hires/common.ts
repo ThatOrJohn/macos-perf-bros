@@ -9,7 +9,7 @@ import { stamped } from "../engine/stamp.ts";
 import { bayer, bevel, blitOutlined, disc, dither, ditherGradientV, glow, outlined } from "../engine/paint.ts";
 import type { Snapshot } from "../core/snapshot.ts";
 import { HELP_KEYS, HELP_METAPHOR } from "../ui/help.ts";
-import { HUD_PRI, cpuTotalPct, fitByPriority, fmtBytes, fmtPct, fmtUptime, hash, pressureColor, thermalColor } from "../world/common.ts";
+import { HUD_PRI, batteryColor, cpuTotalPct, fitByPriority, fmtBytes, fmtPct, fmtUptime, hash, pressureColor, thermalColor } from "../world/common.ts";
 import type { Scene } from "../world/game.ts";
 
 export const W = 320;
@@ -245,8 +245,10 @@ export function drawHudHi(cv: PixelCanvas, snap: Snapshot, paused = false): void
   if (snap.net) items.push({ icon: ICON.net, text: `↓${fmtBytes(snap.net.rxBps, 0)}↑${fmtBytes(snap.net.txBps, 0)}`, color: P.hudFg, pri: HUD_PRI.net });
   if (snap.power) items.push({ icon: ICON.bolt, text: `${snap.power.packageW.toFixed(1)}W`, color: P.hudFg, pri: HUD_PRI.power });
   if (snap.thermal) items.push({ icon: ICON.temp, text: snap.thermal.toUpperCase(), color: thermalColor(snap.thermal), pri: HUD_PRI.thermal });
-  items.push(snap.battery
-    ? { icon: ICON.heart, text: `${Math.round(snap.battery.pct)}%`, color: P.hudFg, pri: HUD_PRI.battery }
+  // Battery charge %, with + while charging. Plug + "AC" = no battery (desktop Macs).
+  const bat = snap.battery;
+  items.push(bat
+    ? { icon: ICON.heart, text: `${Math.round(bat.pct)}%${bat.charging ? "+" : ""}`, color: batteryColor(bat), pri: HUD_PRI.battery }
     : { icon: ICON.plug, text: "AC", color: P.hudFg, pri: HUD_PRI.battery });
   // Status tags and uptime sit at the right.
   if (!snap.privileged) items.push({ text: "NO SUDO", color: P.warn, pri: HUD_PRI.nosudo, right: true });

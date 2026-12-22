@@ -1,7 +1,7 @@
 import { Frame, mix, sprite, type Color, type PixelCanvas } from "../engine/canvas.ts";
 import { P } from "../engine/palette.ts";
 import type { Smoother } from "../engine/tween.ts";
-import type { Snapshot, ThermalPressure } from "../core/snapshot.ts";
+import type { BatteryReading, Snapshot, ThermalPressure } from "../core/snapshot.ts";
 import { bevel } from "../engine/paint.ts";
 import { HELP_KEYS, HELP_METAPHOR } from "../ui/help.ts";
 import type { Scene } from "./game.ts";
@@ -76,6 +76,12 @@ export function fitByPriority<T extends { pri: number }>(items: T[], budget: num
 /** HUD field importance when the row is full (lower = kept longer). Shared by both renderers. */
 export const HUD_PRI = { paused: -1, cpu: 0, gpu: 1, mem: 2, thermal: 3, power: 4, battery: 5, net: 6, nosudo: 7, uptime: 8, brand: 9 } as const;
 
+/** Battery charge color: red at 10% or less, yellow at 20% or less, unless charging. */
+export function batteryColor(b: BatteryReading): Color {
+  if (b.charging) return P.ok;
+  return b.pct <= 10 ? P.crit : b.pct <= 20 ? P.warn : P.hudFg;
+}
+
 export function drawHud(f: Frame, snap: Snapshot, paused = false): void {
   f.hudBg = P.hudBg;
   const cpu = cpuTotalPct(snap);
@@ -92,7 +98,11 @@ export function drawHud(f: Frame, snap: Snapshot, paused = false): void {
   if (snap.net) fields.push({ text: `NET ↓${fmtBytes(snap.net.rxBps)} ↑${fmtBytes(snap.net.txBps)}`, color: P.hudFg, pri: HUD_PRI.net });
   if (snap.power) fields.push({ text: `PWR ${snap.power.packageW.toFixed(1)}W`, color: P.hudFg, pri: HUD_PRI.power });
   if (snap.thermal) fields.push({ text: snap.thermal.toUpperCase(), color: thermalColor(snap.thermal), pri: HUD_PRI.thermal });
-  fields.push({ text: snap.battery ? `♥ ${Math.round(snap.battery.pct)}%` : "AC", color: P.hudFg, pri: HUD_PRI.battery });
+  // Battery charge %, with + while charging. "AC" = no battery (desktop Macs).
+  const bat = snap.battery;
+  fields.push(bat
+    ? { text: `♥ ${Math.round(bat.pct)}%${bat.charging ? "+" : ""}`, color: batteryColor(bat), pri: HUD_PRI.battery }
+    : { text: "AC", color: P.hudFg, pri: HUD_PRI.battery });
   if (!snap.privileged) fields.push({ text: "NO SUDO", color: P.warn, pri: HUD_PRI.nosudo });
   if (paused) fields.push({ text: "PAUSED", color: P.accent, pri: HUD_PRI.paused, bold: true });
   fields.push({ text: `UP ${fmtUptime(snap.uptimeS)}`, color: P.dim, pri: HUD_PRI.uptime });

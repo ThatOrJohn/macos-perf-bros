@@ -1,9 +1,10 @@
 /**
  * Unprivileged live collectors that shell out to standard macOS tools:
- * sysctl (topology, swap, pressure, boot time), vm_stat (memory), ps (RSS).
- * Parsing lives in memory.ts so it's shared with fixtures.
+ * sysctl (topology, swap, pressure, boot time), vm_stat (memory), ps (RSS),
+ * pmset (battery). Parsing lives in memory.ts and battery.ts so it's shared with fixtures.
  */
-import type { MemoryReading, Topology } from "../core/snapshot.ts";
+import type { BatteryReading, MemoryReading, Topology } from "../core/snapshot.ts";
+import { parseBattery } from "./battery.ts";
 import { memoryReading, parsePressureLevel, parseSwapUsage, parseSysctl, parseVmStat } from "./memory.ts";
 
 async function run(cmd: string[]): Promise<string> {
@@ -56,6 +57,11 @@ export async function readMemory(totalB: number): Promise<MemoryReading> {
     parseSwapUsage(sc["vm.swapusage"] ?? ""),
     parsePressureLevel(Number(sc["kern.memorystatus_vm_pressure_level"] ?? 1)),
   );
+}
+
+/** Undefined on a Mac without a battery. */
+export async function readBattery(): Promise<BatteryReading | undefined> {
+  return parseBattery(await run(["pmset", "-g", "batt"]));
 }
 
 export interface PsRow { pid: number; rssB: number; cpuPct: number; name: string }

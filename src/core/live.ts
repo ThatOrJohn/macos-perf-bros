@@ -6,10 +6,11 @@
  *   host CPU (FFI)        1 Hz          per-core busy % (degraded-mode fallback)
  *   vm_stat + sysctl      1 Hz          memory, swap, pressure
  *   ps                    every 2 s     RSS per pid (and procs in degraded mode)
+ *   pmset                 every 10 s    battery charge (stops if there is no battery)
  */
 import { HostCpuSampler } from "../collectors/hostcpu.ts";
 import { startPowermetrics, supervise } from "../collectors/powermetrics-process.ts";
-import { readBootTimeS, readMemory, readPs, readTopology } from "../collectors/system.ts";
+import { readBattery, readBootTimeS, readMemory, readPs, readTopology } from "../collectors/system.ts";
 import { SnapshotBus } from "./bus.ts";
 import type { Snapshot } from "./snapshot.ts";
 
@@ -61,6 +62,11 @@ export async function startLive(opts: LiveOptions): Promise<LiveSource> {
   const pollPs = () => readPs().then((rows) => { bus.ps = rows; }, (e) => opts.log?.(`ps: ${e}`));
   await pollPs();
   timers.push(setInterval(pollPs, 2000));
+
+  // battery: changes slowly. A Mac without one won't grow one, so don't keep polling.
+  const pollBattery = () => readBattery().then((b) => { bus.battery = b; return true; }, (e) => { opts.log?.(`battery: ${e}`); return false; });
+  const batteryRead = await pollBattery();
+  if (bus.battery || !batteryRead) timers.push(setInterval(pollBattery, 10_000));
 
   // powermetrics
   if (opts.privileged) {

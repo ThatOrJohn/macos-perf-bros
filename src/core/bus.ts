@@ -8,11 +8,12 @@
  *     missing powermetrics = degraded mode (privileged: false).
  *   - cpu: powermetrics when fresh, else the unprivileged host CPU sampler.
  *   - gpu / power / thermal / net / disk: powermetrics only.
+ *   - memory / battery: unprivileged pollers, in either mode.
  *   - procs: powermetrics tasks joined with ps RSS by pid; in degraded mode,
  *     ps rows alone.
  */
 import type { PsRow } from "../collectors/system.ts";
-import type { CpuReading, MemoryReading, PowermetricsReading, Proc, Snapshot, Topology } from "./snapshot.ts";
+import type { BatteryReading, CpuReading, MemoryReading, PowermetricsReading, Proc, Snapshot, Topology } from "./snapshot.ts";
 
 export const STALE_MS = 3500;
 
@@ -21,6 +22,7 @@ export class SnapshotBus {
   pmReceivedAt = 0;
   hostCpu?: CpuReading;
   memory?: MemoryReading;
+  battery?: BatteryReading;
   ps: PsRow[] = [];
 
   constructor(readonly topology: Topology, readonly bootTimeS: number) {}
@@ -55,6 +57,7 @@ export class SnapshotBus {
       memory: this.memory,
       net: pm?.net,
       disk: pm?.disk,
+      battery: this.battery,
       procs,
       uptimeS: this.bootTimeS > 0 ? Math.max(0, now / 1000 - this.bootTimeS) : 0,
     };

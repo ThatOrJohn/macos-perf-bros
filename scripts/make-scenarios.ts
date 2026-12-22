@@ -126,6 +126,10 @@ const scenarios: Record<string, (load: number) => Partial<Snapshot>> = {
     },
     power: { cpuW: power.cpuW, gpuW: lerp(power.gpuW, 12, load), aneW: 2 * load, packageW: lerp(1, 14.8, load) },
   }),
+  // Low and discharging at the ends, charging through the middle.
+  battery: (load) => ({
+    battery: { pct: Math.round(lerp(8, 82, load)), charging: load >= 0.5 },
+  }),
   degraded: (load) => ({
     privileged: false,
     gpu: undefined, power: undefined, thermal: undefined, net: undefined, disk: undefined,
