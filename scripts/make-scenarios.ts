@@ -61,6 +61,25 @@ const netTasks = [
   [3_500, 1_000],
 ] as const;
 
+// A Max-class chip: one 4-core E-cluster and two 6-core P-clusters. P1 stays
+// cooler than P0, so a view that only reads the first P-cluster shows it.
+const maxChip = [
+  { name: "E-Cluster", kind: "E", n: 4, maxFreqMHz: 2748, busy: 70, clock: 0.8 },
+  { name: "P0-Cluster", kind: "P", n: 6, maxFreqMHz: 4056, busy: 100, clock: 1 },
+  { name: "P1-Cluster", kind: "P", n: 6, maxFreqMHz: 4056, busy: 45, clock: 0.6 },
+] as const;
+
+function maxChipCpu(load: number): CpuReading {
+  let id = 0;
+  const clusters = maxChip.map(({ name, kind, maxFreqMHz, busy, clock }) => ({
+    name, kind, maxFreqMHz, freqMHz: Math.round(maxFreqMHz * lerp(0.25, clock, load)), activePct: lerp(12, busy, load),
+  }));
+  const cores = maxChip.flatMap(({ name, kind, n, busy }, c) => Array.from({ length: n }, (_, i) => ({
+    id: id++, kind, cluster: name, freqMHz: clusters[c]!.freqMHz, activePct: lerp(3 + i, busy - 4 * i, load),
+  })));
+  return { clusters, cores };
+}
+
 const scenarios: Record<string, (load: number) => Partial<Snapshot>> = {
   idle: () => ({}),
   "cpu-fire": (load) => ({
@@ -129,6 +148,11 @@ const scenarios: Record<string, (load: number) => Partial<Snapshot>> = {
   // Low and discharging at the ends, charging through the middle.
   battery: (load) => ({
     battery: { pct: Math.round(lerp(8, 82, load)), charging: load >= 0.5 },
+  }),
+  "max-chip": (load) => ({
+    topology: { ...capture.topology, chip: "Apple Max (synthetic)", model: "Synthetic", eCores: 4, pCores: 12 },
+    cpu: maxChipCpu(load),
+    power: { ...power, cpuW: lerp(power.cpuW, 32, load), packageW: lerp(power.packageW, 34, load) },
   }),
   degraded: (load) => ({
     privileged: false,

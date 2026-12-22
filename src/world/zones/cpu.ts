@@ -1,6 +1,8 @@
 /**
- * CPU Fortress (DESIGN.md §7.3): one wing per cluster kind, one brick pillar
- * per core. Pillar height = core active %, flag height = cluster freq / max.
+ * CPU Fortress (DESIGN.md §7.3): one wing per CPU cluster (E, P, or E, P0,
+ * P1, … on larger chips), one brick pillar per core. Pillar height = core
+ * active % (0–100 → 1–25 px), flag height = that cluster's freq / max. Each
+ * wing's header has its cluster's numbers. Layout and label rules: cpu-wings.ts.
  * Pillars above 85% catch fire. Without sudo there is no frequency data
  * (maxFreqMHz 0): the flag is hidden and the header reads NO SUDO · FREQ N/A.
  */
@@ -10,11 +12,26 @@ import { P } from "../../engine/palette.ts";
 import type { Row } from "../../ui/table.ts";
 import { cpuTotalPct, drawHint, drawHud, drawStars, fmtPct, hash, type DrawCtx } from "../common.ts";
 import { fmtWatts } from "../power-plant.ts";
-import type { CoreKind, CpuCluster, CpuCore, Snapshot } from "../../core/snapshot.ts";
+import { busyLabel, coreLabel, layoutWings, wingGroups, wingHeader, type WingGeometry } from "../cpu-wings.ts";
+import type { CoreKind, Snapshot } from "../../core/snapshot.ts";
 
 const FLOOR = 38;      // first floor pixel row
 const MAX_H = 25;      // tallest pillar
 const WALL_TOP = 9;
+
+const GEO: WingGeometry = {
+  width: 80,
+  roomy: { pole: 3, left: 6, right: 4, pad: 1 },
+  compact: { pole: 0, left: 5, right: 1, pad: 1 },
+  tiny: { pole: 0, left: 1, right: 0, pad: 1 },
+  gaps: [{ gap: 3, minW: 2 }, { gap: 1, minW: 1 }],
+  maxW: 8,
+  minPitch: 2,
+  minSlot: 24,
+  textW: (chars) => chars + 1,
+  coreSep: 0,
+  maxPctRows: 2,
+};
 
 interface Brick { base: Color; light: Color; dark: Color }
 const BRICK: Record<CoreKind, Brick> = {
@@ -75,14 +92,14 @@ function drawPillar(cv: PixelCanvas, x: number, w: number, h: number, b: Brick, 
   }
 }
 
-function drawFlag(cv: PixelCanvas, poleX: number, ratio: number, b: Brick, t: number, facingRight: boolean): void {
+function drawFlag(cv: PixelCanvas, poleX: number, ratio: number, b: Brick, t: number, facingRight: boolean, len: number): void {
   const poleTop = WALL_TOP - 3;
   cv.vline(poleX, poleTop, FLOOR - 1, P.metalLight);
   cv.set(poleX, poleTop - 1, P.accent);
   const fy = Math.round(FLOOR - 5 - ratio * (FLOOR - 5 - poleTop));
   const wave = Math.floor(t * 4) % 2;
   const dir = facingRight ? 1 : -1;
-  for (let i = 1; i <= 5; i++) {
+  for (let i = 1; i <= len; i++) {
     const off = (i + wave) % 2;
     cv.set(poleX + dir * i, fy + off, b.base);
     cv.set(poleX + dir * i, fy + 1 + off, i < 3 ? b.light : b.base);
@@ -90,56 +107,42 @@ function drawFlag(cv: PixelCanvas, poleX: number, ratio: number, b: Brick, t: nu
   }
 }
 
-interface Wing { kind: CoreKind; clusters: CpuCluster[]; cores: CpuCore[]; x0: number; x1: number }
-
 export function drawCpuZone(f: Frame, ctx: DrawCtx): void {
   const cv = f.canvas;
   drawBackdrop(cv, ctx.t);
-  const cpu = ctx.snap.cpu;
-  const wings: Wing[] = (["E", "P"] as const).map((kind, i) => ({
-    kind,
-    clusters: cpu?.clusters.filter((c) => c.kind === kind) ?? [],
-    cores: cpu?.cores.filter((c) => c.kind === kind) ?? [],
-    x0: i === 0 ? 6 : 44,
-    x1: i === 0 ? 35 : 73,
-  }));
-
   f.centered(40, 1, "CPU FORTRESS", P.accent, undefined, true);
 
+  const wings = layoutWings(ctx.snap.cpu, GEO);
+  const roomy = wings.length <= 2;
   for (const wing of wings) {
     const b = BRICK[wing.kind];
-    drawWingWall(cv, wing.x0, wing.x1);
-    const n = Math.max(1, wing.cores.length);
-    const gap = n > 6 ? 1 : 3;
-    const span = wing.x1 - wing.x0 + 1 - 2;
-    const w = Math.max(2, Math.floor((span - gap * (n - 1)) / n));
-    const used = w * n + gap * (n - 1);
-    const start = wing.x0 + 1 + Math.floor((span - used) / 2);
+    const cl = wing.cluster;
+    drawWingWall(cv, wing.wall0, wing.wall1 - 1);
 
-    wing.cores.forEach((core, i) => {
+    wing.cores.forEach(({ core, index }, i) => {
       const pct = ctx.sm.get(`cpu.core.${core.id}`, core.activePct, ctx.dt);
       const h = Math.max(1, Math.round((pct / 100) * MAX_H));
-      const x = start + i * (w + gap);
-      outlined(cv, 0x0b0d18, (l) => drawPillar(l, x, w, h, b, ctx.t, core.id));
-      const mid = x + w / 2;
-      const pl = fmtPct(pct).padStart(4);
-      f.centered(mid, 21, pl, pct > 85 ? P.lavaHi : P.white, P.stoneDeep, pct > 85);
-      f.centered(mid, 22, ` ${wing.kind}${i} `, P.stoneLight, P.stoneDeep);
+      const x = wing.start + i * wing.pitch;
+      outlined(cv, 0x0b0d18, (l) => drawPillar(l, x, wing.w, h, b, ctx.t, core.id));
+      const mid = x + wing.w / 2;
+      // one row: text row 21; staggered: rows 20 and 21. Core numbers on row 22.
+      const row = wing.pctRows === 1 ? 21 : 20 + ((wing.firstRow + i) % wing.pctRows);
+      const pl = busyLabel(wing, pct).padStart(wing.pctSign ? 4 : 3);
+      f.centered(mid, row, pl, pct > 85 ? P.lavaHi : P.white, P.stoneDeep, pct > 85);
+      if (i % wing.coreEvery === 0) {
+        const name = coreLabel(wing, index);
+        f.centered(mid, 22, wing.pitch >= name.length + 2 ? ` ${name} ` : name, P.stoneLight, P.stoneDeep);
+      }
     });
 
     // flag + cluster text
-    const cl = wing.clusters[0];
-    const freq = ctx.sm.get(`cpu.freq.${wing.kind}`, cl?.freqMHz ?? 0, ctx.dt);
-    const max = cl?.maxFreqMHz || 1;
-    const poleX = wing.kind === "E" ? wing.x0 - 3 : wing.x1 + 3;
-    const hasFreq = !!cl?.maxFreqMHz;
-    if (hasFreq) drawFlag(cv, poleX, Math.min(1, freq / max), b, ctx.t, wing.kind === "E");
-    const mid = (wing.x0 + wing.x1) / 2;
-    const name = wing.kind === "E" ? "EFFICIENCY" : "PERFORMANCE";
-    f.centered(mid, 3, `${name} ×${wing.cores.length}`, wing.kind === "E" ? P.eBrickLight : P.pBrickLight, undefined, true);
-    const act = ctx.sm.get(`cpu.cl.${wing.kind}`, cl?.activePct ?? 0, ctx.dt);
-    if (hasFreq) f.centered(mid, 4, `${Math.round(freq)}/${max} MHz · busy ${fmtPct(act)}`, P.white);
-    else f.centered(mid, 4, "NO SUDO · FREQ N/A", P.dim);
+    const freq = ctx.sm.get(`cpu.freq.${wing.label}`, cl?.freqMHz ?? 0, ctx.dt);
+    const busy = ctx.sm.get(`cpu.cl.${wing.label}`, cl?.activePct ?? 0, ctx.dt);
+    const mid = roomy ? (wing.wall0 + wing.wall1 - 1) / 2 : (wing.slot0 + wing.slot1) / 2;
+    const head = wingHeader(wing, roomy, freq, busy, " · ", (text, width) => text.length < width);
+    if (head.hasFreq) drawFlag(cv, wing.poleX, Math.min(1, freq / cl!.maxFreqMHz), b, ctx.t, wing.flagRight, Math.min(5, wing.flagMax));
+    f.centered(mid, 3, head.title, b.light, undefined, true);
+    f.centered(mid, 4, head.sub, head.hasFreq ? P.white : P.dim);
   }
 
   drawHud(f, ctx.snap);
@@ -148,17 +151,16 @@ export function drawCpuZone(f: Frame, ctx: DrawCtx): void {
 }
 
 export function tableRows(snap: Snapshot): Row[] {
-  const cpu = snap.cpu;
-  const rows: Row[] = [cpu?.cores.length ? ["CPU BUSY", fmtPct(cpuTotalPct(snap)), P.hudFg] : ["CPU BUSY", "N/A", P.dim]];
-  for (const [kind, group] of [["E", "EFFICIENCY"], ["P", "PERFORMANCE"]] as const) {
-    const cluster = cpu?.clusters.find((cl) => cl.kind === kind);
-    const cores = cpu?.cores.filter((core) => core.kind === kind) ?? [];
-    if (!cluster && !cores.length) continue;
+  const rows: Row[] = [snap.cpu?.cores.length ? ["CPU BUSY", fmtPct(cpuTotalPct(snap)), P.hudFg] : ["CPU BUSY", "N/A", P.dim]];
+  const groups = wingGroups(snap.cpu).filter((g) => g.cluster || g.cores.length);
+  for (const { kind, label, cluster, cores } of groups) {
+    const kindName = kind === "E" ? "EFFICIENCY" : "PERFORMANCE";
+    const name = groups.filter((g) => g.kind === kind).length > 1 ? `${kindName} ${label}` : kindName;
     const freq = cluster?.maxFreqMHz ? `${Math.round(cluster.freqMHz)}/${cluster.maxFreqMHz} MHZ` : "N/A";
-    rows.push([`${group} CLOCK`, freq, freq === "N/A" ? P.dim : P.hudFg]);
-    if (cluster) rows.push([`${group} BUSY`, fmtPct(cluster.activePct), P.hudFg]);
-    for (const [i, core] of cores.entries()) {
-      rows.push([`CORE ${kind}${i} BUSY`, fmtPct(core.activePct), core.activePct > 85 ? P.lavaHi : P.hudFg]);
+    rows.push([`${name} CLOCK`, freq, freq === "N/A" ? P.dim : P.hudFg]);
+    if (cluster) rows.push([`${name} BUSY`, fmtPct(cluster.activePct), P.hudFg]);
+    for (const { core, index } of cores) {
+      rows.push([`CORE ${core.kind}${index} BUSY`, fmtPct(core.activePct), core.activePct > 85 ? P.lavaHi : P.hudFg]);
     }
   }
   if (snap.power) {
