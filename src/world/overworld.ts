@@ -13,7 +13,7 @@ import { stamped } from "../engine/stamp.ts";
 import type { Row } from "../ui/table.ts";
 import {
   PADLOCK, PLAYER, cpuTotalPct, drawCloud, drawGrass, drawHint, drawHud, drawSmoke, drawStars,
-  fmtBytes, fmtPct, fmtRate, pressureColor, type DrawCtx,
+  fmtBytes, fmtPct, fmtRate, kindBusyPct, pressureColor, type DrawCtx,
 } from "./common.ts";
 import { fmtWatts, packageColor } from "./power-plant.ts";
 
@@ -127,10 +127,9 @@ function drawLadder(cv: PixelCanvas, x: number, y0: number, y1: number): void {
 }
 
 function cpuTile(cv: PixelCanvas, x: number, y: number, ctx: DrawCtx): void {
-  // advance the smoothed cluster loads (read back by tileSmoke)
-  const cl = ctx.snap.cpu?.clusters ?? [];
-  ctx.sm.get("ow.cpu.e", cl.find((c) => c.kind === "E")?.activePct ?? 0, ctx.dt);
-  ctx.sm.get("ow.cpu.p", cl.find((c) => c.kind === "P")?.activePct ?? 0, ctx.dt);
+  // advance the smoothed load per core kind, across all its clusters (read back by tileSmoke)
+  ctx.sm.get("ow.cpu.e", kindBusyPct(ctx.snap, "E"), ctx.dt);
+  ctx.sm.get("ow.cpu.p", kindBusyPct(ctx.snap, "P"), ctx.dt);
   stamped(cv, "overworld.castle", (target) => outlined(target, INK, (cv) => {
     // wall
     cv.rect(x - 6, y - 2, 13, 7, P.stone);
@@ -265,9 +264,8 @@ function netTile(cv: PixelCanvas, x: number, y: number, ctx: DrawCtx): void {
 /** Smoke drawn after the tiles so it isn't ink-outlined. */
 function tileSmoke(cv: PixelCanvas, id: ZoneId, x: number, y: number, ctx: DrawCtx): void {
   if (id === "cpu") {
-    const cl = ctx.snap.cpu?.clusters ?? [];
-    drawSmoke(cv, x - 5, y - 8, ctx.sm.get("ow.cpu.e", cl.find((c) => c.kind === "E")?.activePct ?? 0, 0) / 100, ctx.t, 1);
-    drawSmoke(cv, x + 5, y - 8, ctx.sm.get("ow.cpu.p", cl.find((c) => c.kind === "P")?.activePct ?? 0, 0) / 100, ctx.t, 2);
+    drawSmoke(cv, x - 5, y - 8, ctx.sm.get("ow.cpu.e", kindBusyPct(ctx.snap, "E"), 0) / 100, ctx.t, 1);
+    drawSmoke(cv, x + 5, y - 8, ctx.sm.get("ow.cpu.p", kindBusyPct(ctx.snap, "P"), 0) / 100, ctx.t, 2);
   } else if (id === "power" && ctx.snap.power) {
     const heat = Math.min(1, ctx.sm.get("ow.pwr", ctx.snap.power?.packageW ?? 0, 0) / 15);
     drawSmoke(cv, x + 5, y - 10, 0.25 + heat * 0.75, ctx.t, 3);

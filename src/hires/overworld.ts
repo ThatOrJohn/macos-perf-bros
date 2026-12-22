@@ -11,7 +11,7 @@ import { drawText, textWidth } from "../engine/font5x7.ts";
 import { P } from "../engine/palette.ts";
 import { stamped } from "../engine/stamp.ts";
 import { bevel, bricks, disc, dither, drawDimmed, glow, line, outlined } from "../engine/paint.ts";
-import { cpuTotalPct, fmtBytes, fmtPct, hash, pressureColor, type DrawCtx } from "../world/common.ts";
+import { cpuTotalPct, fmtBytes, fmtPct, hash, kindBusyPct, pressureColor, type DrawCtx } from "../world/common.ts";
 import { drawPacketStreak } from "../world/net-sky.ts";
 import { ZONES, zoneLocked, type OverworldState, type ZoneId } from "../world/overworld.ts";
 import {
@@ -59,9 +59,9 @@ function pathV(cv: PixelCanvas, x: number, y0: number, y1: number): void {
 const STONE = { base: P.stone, light: P.stoneLight, dark: P.stoneDark, mortar: P.stoneDeep };
 
 function castle(cv: PixelCanvas, dx: number, dy: number, ctx: DrawCtx): void {
-  const cl = ctx.snap.cpu?.clusters ?? [];
-  const e = ctx.sm.get("hi.cpu.e", cl.find((c) => c.kind === "E")?.activePct ?? 0, ctx.dt);
-  const p = ctx.sm.get("hi.cpu.p", cl.find((c) => c.kind === "P")?.activePct ?? 0, ctx.dt);
+  // smoke, and fire above 85%: busy % per core kind, across all its clusters
+  const e = ctx.sm.get("hi.cpu.e", kindBusyPct(ctx.snap, "E"), ctx.dt);
+  const p = ctx.sm.get("hi.cpu.p", kindBusyPct(ctx.snap, "P"), ctx.dt);
 
   // smoke behind the towers
   drawSmokeHi(cv, dx - 24, dy - 58, e / 100, ctx.t, 1);

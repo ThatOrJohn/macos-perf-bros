@@ -161,7 +161,7 @@ A tile map of zones connected by paths. The player sprite walks between zones wi
 
 | Zone | Tile state at a glance |
 |---|---|
-| **CPU Fortress** | Smoke from the towers scales with total CPU; flags flap faster with frequency |
+| **CPU Fortress** | Smoke from each tower scales with the load of all efficiency or all performance clusters; flags flap faster with frequency |
 | **Memory Reservoir** | Water level = used; water color = pressure |
 | **Network Sky** | Cloud density = throughput |
 | **Disk Mines** | Mine-cart traffic at the entrance = I/O |

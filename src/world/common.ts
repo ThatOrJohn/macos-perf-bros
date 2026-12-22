@@ -1,7 +1,7 @@
 import { Frame, mix, sprite, type Color, type PixelCanvas } from "../engine/canvas.ts";
 import { P } from "../engine/palette.ts";
 import type { Smoother } from "../engine/tween.ts";
-import type { BatteryReading, Snapshot, ThermalPressure } from "../core/snapshot.ts";
+import type { BatteryReading, CoreKind, Snapshot, ThermalPressure } from "../core/snapshot.ts";
 import { bevel } from "../engine/paint.ts";
 import { HELP_KEYS, HELP_METAPHOR } from "../ui/help.ts";
 import type { Scene } from "./game.ts";
@@ -39,6 +39,24 @@ export function fmtUptime(s: number): string {
 export function cpuTotalPct(snap: Snapshot): number {
   const cores = snap.cpu?.cores ?? [];
   return cores.length ? cores.reduce((s, c) => s + c.activePct, 0) / cores.length : 0;
+}
+
+/**
+ * Busy % of all clusters of one kind, weighted by core count (Pro/Max/Ultra
+ * chips have several P-clusters). With one cluster it's that cluster's reading.
+ */
+export function kindBusyPct(snap: Snapshot, kind: CoreKind): number {
+  let sum = 0;
+  let weight = 0;
+  for (const cl of snap.cpu?.clusters ?? []) {
+    if (cl.kind !== kind) continue;
+    let n = 0;
+    for (const core of snap.cpu!.cores) if (core.cluster === cl.name) n++;
+    n = Math.max(1, n);
+    sum += cl.activePct * n;
+    weight += n;
+  }
+  return weight ? sum / weight : 0;
 }
 
 export const thermalColor = (t: ThermalPressure | undefined): Color =>
